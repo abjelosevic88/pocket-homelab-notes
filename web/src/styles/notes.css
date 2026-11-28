@@ -119,6 +119,10 @@ a.welcome-stat:hover { border-color: var(--border-strong); }
 .mini-note:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
 .mini-note small { font-size: 11.5px; }
 .note-foot { display: flex; gap: 6px; padding: 7px 22px; border-top: 1px solid var(--border); font-size: 12px; color: var(--faint); }
+/* "Linked from": what in other Pocket apps points to this note (kit LinkedFrom; nothing shows until something does). */
+.note-linked { --line: var(--border); border-top: 1px solid var(--border); padding: 0 22px 6px; max-height: 28vh; overflow-y: auto; font-size: 13px; }
+.note-linked:empty { display: none; }
+.note-linked .pocket-linked { margin-top: 10px !important; }
 
 @media (max-width: 1100px) {
   .note-panel { position: absolute; right: 0; top: 0; bottom: 0; z-index: 20; box-shadow: var(--shadow-lg); }
@@ -315,6 +319,7 @@ a.welcome-stat:hover { border-color: var(--border-strong); }
   .note-tags { padding: 6px 12px 0; }
   .conflict { margin: 8px 10px 0; }
   .note-foot { padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); }
+  .note-linked { padding: 0 12px 6px; }
 
   /* Outline, links and info: a sheet over the note, with a way out. */
   .panel-scrim { display: block; position: fixed; inset: 0; background: rgba(10, 10, 16, .32); z-index: 44; animation: fade-in .14s ease; }

@@ -17,7 +17,7 @@ import { stampItem, stamps, footnoteItem } from './inserts.js'
 import { noteLinkItem } from './suggest.js'
 import { emojiItem } from './emoji.js'
 import { templateItem, ownTemplatesItem } from './templates.js'
-import { addHomelabGroup } from './homelab.js'
+import { addHomelabGroup, enabled } from './homelab.js'
 import { openExternalLink } from './links.js'
 
 const icons = {
@@ -91,6 +91,7 @@ const attachItem = (source) => (ctx) => {
 }
 icons.device = svg('<path d="M12 16V5M8 9l4-4 4 4"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/>')
 icons.cloud = svg('<path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17.2 9.1 4.5 4.5 0 0 1 17 18z"/>')
+icons.pocket = svg('<path d="m21.4 11.6-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/>')
 
 icons.share = svg('<path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>')
 // The app makes the file: the page has no note pictures of its own and no way to write a file.
@@ -116,6 +117,8 @@ export function buildMenu(builder) {
   files.addItem('attach-device', { label: 'Upload a file', icon: icons.device, onRun: attachItem('device') })
   files.addItem('attach-nextcloud', { label: 'From Nextcloud', icon: icons.cloud, onRun: attachItem('nextcloud') })
   files.addItem('attach-immich', { label: 'From Photos', icon: icons.photos, onRun: attachItem('immich') })
+  // Something kept in another Pocket app (Files, Photos, Documents…), linked, not copied: only with Pocket Core.
+  if (enabled.has('pocket')) { files.addItem('attach-pocket', { label: 'From Pocket', icon: icons.pocket, onRun: attachItem('pocket') }) }
   addHomelabGroup(builder)
   const share = builder.addGroup('share', 'Share')
   share.addItem('share-pdf', { title: 'Share as PDF', label: 'Share as PDF export print send file', description: 'The note as a PDF, pictures and diagrams included', icon: icons.share, onRun: shareItem('pdf') })

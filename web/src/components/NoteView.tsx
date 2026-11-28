@@ -15,6 +15,8 @@ import { exportHTML, printNote } from '../lib/export'
 import { copyText } from '../lib/clipboard'
 import type { NoteAction } from './NoteMenu'
 import { AskButton } from '../pocket-ui/AskButton'
+import { AttachFromPocket, pickFromPocket, usePocketPick, type PocketPick } from '../pocket-ui/AttachFromPocket'
+import { LinkedFrom } from '../pocket-ui/LinkedFrom'
 import { TemplateBanner, TemplateForm, TemplateSettings, isTemplateNote } from './Templates'
 
 type Status = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict' | 'offline'
@@ -345,6 +347,7 @@ const NoteView = forwardRef<NoteViewHandle, { id: number; onBack?: () => void; e
         if (m.source === 'device') fileInput.current?.click()
         else if (m.source === 'nextcloud') setSheet({ kind: 'files' })
         else if (m.source === 'immich') setSheet({ kind: 'photos' })
+        else if (m.source === 'pocket') pickFromPocket({ multiple: true }).then(insertPicks).catch(() => {})
         break
       case 'templates': setSheet({ kind: 'templates' }); break
       case 'share': doExport(m.kind === 'html' ? 'html' : 'pdf'); break
@@ -369,13 +372,26 @@ const NoteView = forwardRef<NoteViewHandle, { id: number; onBack?: () => void; e
     try { return (await api.get<{ contacts: Person[] }>(`${V1}/tools/contacts${qs({ q: q.trim(), limit: 6 })}`)).contacts || [] } catch { return [] }
   }
 
+  // Core's "Attach from Pocket" picker: there only when Pocket Core is linked.
+  const pocketPick = usePocketPick()
   const offered = useMemo(() => {
     const t = Object.entries(tools).filter(([, ok]) => ok).map(([k]) => k)
     t.push('bookmark')
     if (navigator.mediaDevices && 'MediaRecorder' in window) t.push('voice')
     t.push('camera')
+    if (pocketPick) t.push('pocket')
     return Array.from(new Set(t))
-  }, [tools])
+  }, [tools, pocketPick])
+
+  // Things kept in other Pocket apps go in as links (their web address): the
+  // next save tells Core, and the file lists this note under "Linked from".
+  const insertPicks = (items: PocketPick[]) => {
+    const link = (p: PocketPick) => `[${(p.title || 'Untitled').replace(/([\\[\]])/g, '\\$1')}](${p.url.replace(/\)/g, '%29').replace(/ /g, '%20')})`
+    const ok = items.filter(p => p.url)
+    if (!ok.length) return
+    if (ok.length === 1) put(link(ok[0]), 'inline')
+    else put(ok.map(p => `- ${link(p)}`).join('\n'), 'block')
+  }
 
   // ---- conflict ----
 
@@ -502,7 +518,7 @@ const NoteView = forwardRef<NoteViewHandle, { id: number; onBack?: () => void; e
         </div>
       </div>}
 
-      {mode === 'markdown' && !locked && <MdToolbar ed={md} onTool={t => runTool(t, currentLine())} onAttach={s => onMessage({ name: 'attach', source: s })} onTemplates={() => setSheet({ kind: 'templates' })} tools={offered} />}
+      {mode === 'markdown' && !locked && <MdToolbar ed={md} onTool={t => runTool(t, currentLine())} onAttach={s => onMessage({ name: 'attach', source: s })} onTemplates={() => setSheet({ kind: 'templates' })} onPocket={insertPicks} tools={offered} />}
 
       <div className="note-body">
         <div className="editor-pane">
@@ -523,6 +539,8 @@ const NoteView = forwardRef<NoteViewHandle, { id: number; onBack?: () => void; e
           {panel === 'info' && <Info note={note} words={words} chars={draft.length} />}
         </aside>}
       </div>
+
+      <div className="note-linked"><LinkedFrom kind="note" id={note.id} /></div>
 
       <footer className="note-foot muted small">
         <span>{words} words</span><span>·</span><span>{Math.max(1, Math.round(words / 220))} min read</span>
@@ -562,7 +580,7 @@ export default NoteView
 /** The one-pane layout (styles/notes.css: max-width 767px). */
 function phone() { return window.matchMedia('(max-width: 767px)').matches }
 
-function MdToolbar({ ed, onTool, onAttach, onTemplates, tools }: { ed: React.RefObject<MarkdownEditorHandle | null>; onTool: (t: string) => void; onAttach: (s: string) => void; onTemplates: () => void; tools: string[] }) {
+function MdToolbar({ ed, onTool, onAttach, onTemplates, onPocket, tools }: { ed: React.RefObject<MarkdownEditorHandle | null>; onTool: (t: string) => void; onAttach: (s: string) => void; onTemplates: () => void; onPocket: (items: PocketPick[]) => void; tools: string[] }) {
   const b = (label: React.ReactNode, title: string, fn: () => void) => <button type="button" className="btn ghost sm" title={title} aria-label={title} onMouseDown={e => e.preventDefault()} onClick={fn}>{label}</button>
   const i = (name: string) => <Icon name={name} size={15} />
   const items: [string, string, string][] = [['link', 'Link to something…', 'link'], ['draw', 'Drawing…', 'drawing'], ['bookmark', 'Web bookmark…', 'bookmark'], ['task', 'Make this line a task…', 'check-square'], ['expense', 'Make this line a transaction…', 'wallet'], ['snapshot', 'Homelab snapshot', 'server'], ['attention', 'What needs attention', 'alert'], ['media', 'Watched and listened this week', 'film'], ['spent', 'Spending this month', 'receipt'], ['fuel', 'Vehicle log', 'car'], ['hosts', 'Hosts on the network', 'globe'], ['processes', 'Server processes', 'activity'], ['habits', 'Days of habits…', 'habit'], ['voice', 'Voice memo…', 'mic'], ['camera', 'Take a photo…', 'camera']]
@@ -590,6 +608,7 @@ function MdToolbar({ ed, onTool, onAttach, onTemplates, tools }: { ed: React.Ref
       {b(i('paperclip'), 'Attach a file', () => onAttach('device'))}
       {b(i('image'), 'From Photos (Immich)', () => onAttach('immich'))}
       {b(i('cloud'), 'From Nextcloud', () => onAttach('nextcloud'))}
+      <AttachFromPocket multiple className="btn ghost sm" onPick={onPocket} />
       {b(i('template'), 'My templates', onTemplates)}
       </div>
       <MenuButton label="Homelab tools" className="btn ghost sm" align="right" width={250} items={menu}><Icon name="server" size={15} />Homelab<Icon name="chevron-down" size={13} /></MenuButton>

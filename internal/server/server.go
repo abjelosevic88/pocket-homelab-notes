@@ -64,6 +64,10 @@ type Server struct {
 	// captures holds one lock per person (uid → *sync.Mutex): a quick line
 	// sent twice at once still becomes one note.
 	captures sync.Map
+
+	// cross-app links (refs.go): what each note points to, sent to Core
+	refs            refsQueue
+	refsBackfilling atomic.Bool
 }
 
 // New creates a server.
@@ -292,6 +296,8 @@ func (s *Server) Router() http.Handler {
 			r.Get(strings.TrimPrefix(core.DayPath, "/api/v1")+"{date}", core.DayHandler(s.pocketDay))
 			r.Get(strings.TrimPrefix(core.WidgetPath, "/api/v1"), core.WidgetHandler(s.pocketWidget))
 			r.Post(strings.TrimPrefix(core.CapturePath, "/api/v1"), capabilities.Capture.CaptureHandler(s.pocketCapture))
+			// "Linked from" under a note: what in other Pocket apps points to it (refs.go).
+			r.Get(strings.TrimPrefix(core.BacklinksPath, "/api/v1"), s.core.BacklinksHandler("notes", backlinksEmail))
 		})
 	})
 
@@ -420,6 +426,7 @@ func (s *Server) coreLoop(ctx context.Context) {
 		} else {
 			wait = 30 * time.Minute
 			s.modes.Report(ctx)
+			go s.backfillRefs(ctx)
 		}
 		select {
 		case <-ctx.Done():
@@ -444,6 +451,7 @@ func (s *Server) registerWithCore(ctx context.Context) error {
 		Services:     serviceUses,
 		Portable:     portable,
 		Capabilities: capabilities,
+		Entities:     []core.Entity{{Kind: "note", Name: "Note", Path: "/note/{id}"}},
 	}
 	if s.cfg.BaseURL != "" {
 		m.OIDC = &core.OIDCRequest{RedirectURIs: []string{s.cfg.BaseURL + "/api/v1/auth/oidc/callback"}}

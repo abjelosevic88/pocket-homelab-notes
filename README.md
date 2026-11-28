@@ -120,6 +120,10 @@ Notes apps and the Pocket Homelab app work against it too.
 - Works with Pocket Search, Pocket Day and Pocket Hub on its own: Search finds your notes, Day shows
   what you wrote and changed each day, Hub shows your recent notes and keeps a quick line as a new
   note. Nobody adds Pocket Notes to those apps: it tells Pocket Core what it can do and they find it.
+- Links across Pocket apps: a note that links to a file, task or anything else in another Pocket
+  app shows up under that item's "Linked from", and the bottom of a note lists what links to it.
+  "From Pocket" (Markdown toolbar, or `/` → Attach in the rich editor) puts links to things you keep
+  in Files, Photos or Documents into the note, without copying them.
 - `GET /api/v1/dashboard` for Homepage, Prometheus `/metrics`, API tokens, dark mode, a PWA.
 
 ## Run it

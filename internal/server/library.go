@@ -346,6 +346,7 @@ func (s *Server) saveMeta(ctx context.Context, n *store.Note, tags, links []stri
 	if err := s.store.SetNoteMeta(ctx, n.UserID, n.ID, tags, links); err != nil {
 		s.log.Warn("save tags", "note", n.ID, "err", err)
 	}
+	s.noteRefs(n)
 }
 
 func (s *Server) addVersion(ctx context.Context, n *store.Note, source string) {
@@ -639,6 +640,7 @@ func (s *Server) syncLocked(ctx context.Context, l *library, force bool) (SyncSt
 		if err := s.store.DeleteNote(ctx, l.uid, n.ID); err != nil {
 			return stats, err
 		}
+		s.dropNoteRefs(l.uid, n.ID)
 		stats.Removed++
 	}
 	l.stateMu.Lock()
@@ -949,6 +951,7 @@ func (s *Server) updateNote(ctx context.Context, uid, id int64, in NoteInput, if
 		if n.Tags == nil {
 			n.Tags = []string{}
 		}
+		s.noteRefs(n) // a new title is what "Linked from" shows elsewhere
 	}
 	return n, nil
 }
@@ -972,6 +975,7 @@ func (s *Server) deleteNote(ctx context.Context, uid, id int64, source string) e
 	if err := s.store.DeleteNote(ctx, uid, id, s.noteEvent(ctx, uid, "notes.deleted", n, source)); err != nil {
 		return err
 	}
+	s.dropNoteRefs(uid, id)
 	return nil
 }
 
@@ -1132,7 +1136,9 @@ func (s *Server) deleteFolder(ctx context.Context, uid int64, folder string) err
 	}
 	for _, n := range notes {
 		_ = s.store.AddTrash(ctx, &store.TrashItem{UserID: uid, NoteID: n.ID, Path: n.Path, Title: n.Title, Category: n.Category, Content: n.Content, Favorite: n.Favorite, Pinned: n.Pinned, Reason: "deleted"})
-		_ = s.store.DeleteNote(ctx, uid, n.ID)
+		if s.store.DeleteNote(ctx, uid, n.ID) == nil {
+			s.dropNoteRefs(uid, n.ID)
+		}
 	}
 	l.stateMu.Lock()
 	kept := l.dirs[:0]
