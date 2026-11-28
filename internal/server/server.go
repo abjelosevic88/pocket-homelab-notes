@@ -451,7 +451,7 @@ func (s *Server) registerWithCore(ctx context.Context) error {
 		Services:     serviceUses,
 		Portable:     portable,
 		Capabilities: capabilities,
-		Entities:     []core.Entity{{Kind: "note", Name: "Note", Path: "/note/{id}"}},
+		Entities:     []core.Entity{{Kind: "note", Name: "Note", Path: "/note/{id}", Also: []string{"/index.php/apps/notes/note/{id}"}}},
 	}
 	if s.cfg.BaseURL != "" {
 		m.OIDC = &core.OIDCRequest{RedirectURIs: []string{s.cfg.BaseURL + "/api/v1/auth/oidc/callback"}}

@@ -540,7 +540,7 @@ const NoteView = forwardRef<NoteViewHandle, { id: number; onBack?: () => void; e
         </aside>}
       </div>
 
-      <div className="note-linked"><LinkedFrom kind="note" id={note.id} /></div>
+      <div className="note-linked"><LinkedFrom kind="note" id={note.id} title="Linked from your apps" /></div>
 
       <footer className="note-foot muted small">
         <span>{words} words</span><span>·</span><span>{Math.max(1, Math.round(words / 220))} min read</span>
