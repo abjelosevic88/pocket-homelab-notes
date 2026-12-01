@@ -14,6 +14,7 @@ import (
 var linkOffers = []core.Offer{
 	{Scope: "notes:read", Name: "Read your notes", Description: "List, search and read your notes, tags, tasks and daily notes (what Pocket Day shows in the journal), and the notes about a book, an episode or a trip (shown on its page in that app)."},
 	{Scope: "notes:write", Name: "Write in your notes", Description: "Create notes, add lines to them and to today's daily note, tick tasks."},
+	records.Offer(), // pocket:records: titles, folders, tags, dates and counts only (records.go)
 }
 
 // portable is what Pocket Move may copy out and bring in (docs/move.md in
@@ -68,8 +69,8 @@ var linkRoutes = appkit.Routes{
 }
 
 // linkAllows reports whether a link token with these scopes may make a
-// request: linkRoutes plus the Portable and Capabilities routes.
-var linkAllows = linkRoutes.Allow(portable, capabilities)
+// request: linkRoutes plus the Portable, Capabilities and records routes.
+var linkAllows = linkRoutes.Allow(portable, capabilities, records)
 
 // connModes is how each person is connected to the services and apps this
 // one uses (Core → Links shows "Direct" for typed-in ones); s.modes

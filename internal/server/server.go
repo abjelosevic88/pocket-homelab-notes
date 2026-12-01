@@ -290,6 +290,8 @@ func (s *Server) Router() http.Handler {
 			r.Get("/export.zip", s.handleExportZip)
 			r.Post("/import", s.handleImport)
 			r.Get(strings.TrimPrefix(core.PortablePath, "/api/v1"), portable.Handler())
+			// Listed fields only, for Pocket Insights (pocket:records, records.go).
+			r.Get(strings.TrimPrefix(core.RecordsPath, "/api/v1"), s.recordsRoute().Handler())
 
 			// What Pocket Search, Day and Hub ask every app (capabilities in links.go).
 			r.Get(strings.TrimPrefix(core.SearchPath, "/api/v1"), core.SearchHandler(s.pocketSearch))
