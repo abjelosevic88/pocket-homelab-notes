@@ -546,6 +546,9 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 		f.Close()
 		if strings.HasPrefix(path, "assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else if path == "sw.js" || strings.HasSuffix(path, ".html") {
+			// The offline helper and the pages are always checked, so a new version reaches every device.
+			w.Header().Set("Cache-Control", "no-cache")
 		}
 		http.FileServerFS(s.webFS).ServeHTTP(w, r)
 		return

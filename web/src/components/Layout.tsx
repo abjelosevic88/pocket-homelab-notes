@@ -13,6 +13,7 @@ import { ErrorBoundary } from '../pocket-ui/ErrorBoundary'
 import { type Anchor, Avatar, Confirm, Menu, type MenuItem, MenuButton, Modal, modalOpen, useIsMobile, useMediaQuery, useToast } from './ui'
 import { AskButton } from '../pocket-ui/AskButton'
 import { TemplateChooser } from './Templates'
+import { forgetOffline, useOffline } from '../lib/offline'
 
 const SIDEBAR_KEY = 'pn-sidebar'
 
@@ -110,6 +111,7 @@ export default function Layout() {
   ]
 
   const onNote = loc.pathname.startsWith('/note/')
+  const offline = useOffline()
   return (
     <div className={`app ${sidebarOpen ? 'with-sidebar' : 'no-sidebar'} ${mobile ? 'is-mobile' : ''} ${drawer ? 'drawer-mode' : ''} ${onNote ? 'on-note' : ''}`}>
       {drawer && sidebarOpen && <div className="drawer-backdrop" onClick={e => { if (e.timeStamp - drawerOpenedAt.current > 400) setSidebarOpen(false) }} />}
@@ -118,9 +120,10 @@ export default function Layout() {
       </div>
       <div className="main">
         <TopBar onMenu={toggleSidebar} onPalette={() => setPalette(true)} mobile={mobile} compact={narrow} sidebarOpen={sidebarOpen} />
+        {offline && <div className="offline-bar" role="status"><Icon name="cloud-off" size={14} />Offline: notes kept on this device, read only.</div>}
         <main className="content"><ErrorBoundary key={section(loc.pathname)} where={loc.pathname}><Outlet /></ErrorBoundary></main>
       </div>
-      {mobile && <button type="button" className="fab" aria-label="New note" title="New note" onClick={newNote}><Icon name="plus" size={26} strokeWidth={2.2} /></button>}
+      {mobile && !offline && <button type="button" className="fab" aria-label="New note" title="New note" onClick={newNote}><Icon name="plus" size={26} strokeWidth={2.2} /></button>}
       {palette && <CommandPalette onClose={() => setPalette(false)} onNew={newNote} onFromTemplate={() => setChooser(true)} onShortcuts={() => setShortcuts(true)} />}
       {chooser && <TemplateChooser here={here} onClose={() => setChooser(false)} />}
       {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}
@@ -138,7 +141,7 @@ function TopBar({ onMenu, onPalette, mobile, compact, sidebarOpen }: { onMenu: (
   const navigate = useNavigate()
   const loc = useLocation()
   const [params] = useSearchParams()
-  const signOut = async () => { await api.post(`${V1}/auth/logout`).catch(() => {}); setUser(null); navigate('/login') }
+  const signOut = async () => { await api.post(`${V1}/auth/logout`).catch(() => {}); await forgetOffline(); localStorage.removeItem('pn-offline-user'); setUser(null); navigate('/login') }
   const avatarMenu = (): MenuItem[] => [
     { heading: user?.name || user?.email || '' },
     { label: 'Profile', icon: 'user', onSelect: () => navigate('/settings/profile') },

@@ -9,6 +9,7 @@ import { Icon } from '../components/icons'
 import { Select } from '../components/Select'
 import { Avatar } from '../components/people'
 import { ago, bytes } from '../lib/format'
+import { forgetOffline, offlineCount } from '../lib/offline'
 
 type TabId = 'writing' | 'daily' | 'storage' | 'integrations' | 'api' | 'data' | 'notify' | 'users' | 'profile' | 'about'
 
@@ -438,10 +439,26 @@ function Data() {
         <SettingRow title="Into the folder"><input value={into} onChange={e => setInto(e.target.value)} placeholder="(top level)" style={{ width: 220 }} aria-label="Into the folder" /></SettingRow>
         <div className="row mt-s"><label className="btn"><Icon name="upload" size={15} />{busy ? 'Importing…' : 'Choose files…'}<input type="file" multiple accept=".md,.txt,.markdown,.zip,text/markdown,text/plain,application/zip" hidden onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) importFiles(f) }} /></label></div>
       </Section>
+      <OfflineReading />
       {user?.role === 'admin' && <Section title="Database" icon="database" sub="The index, history, trash, links and settings of every account — admins only. The notes themselves are the files above.">
         <a className="btn" href={`${V1}/backup`}><Icon name="download" size={15} />Download database</a>
       </Section>}
     </div>
+  )
+}
+
+/** Notes kept on this device so the app opens and reads them with no network. */
+function OfflineReading() {
+  const { toast } = useToast()
+  const [count, setCount] = useState<number | null | undefined>(undefined)
+  useEffect(() => { offlineCount().then(setCount) }, [])
+  const forget = async () => { await forgetOffline(); setCount(0); toast('Notes kept on this device forgotten') }
+  return (
+    <Section title="Offline reading" icon="cloud-off"
+      sub="The app keeps your pinned, favourite and shared notes and the ones you changed or opened lately on this device, so it opens and shows them, read only, with no network. Your notes on the server are never touched."
+      actions={count ? <button type="button" className="btn" onClick={forget}><Icon name="trash" size={15} />Forget the notes kept on this device</button> : undefined}>
+      <p className="muted small">{count === undefined ? 'Counting…' : count === null ? 'Offline reading starts the next time the app is opened from its address (not in this browser view).' : `${count} ${count === 1 ? 'note is' : 'notes are'} kept on this device.`}</p>
+    </Section>
   )
 }
 

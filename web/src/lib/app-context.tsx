@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { api, V1 } from './api'
-import type { Folder, Settings, SyncStatus, TagCount, Tools, User } from './types'
+import type { Folder, Note, Settings, SyncStatus, TagCount, Tools, User } from './types'
+import { forgetOffline, keepForOffline } from './offline'
 
 interface AuthStatus { needs_setup: boolean; auth_mode: string; authenticated: boolean; user: User | null; version: string; title: string; oidc?: boolean; oidc_name?: string }
 
@@ -110,6 +111,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // seconds: a small stamp is asked for while the page is visible, and when it moves the lists
   // reload. The first answer only sets where it starts.
   const stamp = useRef('')
+  // Notes worth reading offline are kept on this device when something changed, at most every two minutes.
+  const keptAt = useRef(0)
+  const keep = useCallback(() => {
+    if (Date.now() - keptAt.current < 120000) return
+    keptAt.current = Date.now()
+    Promise.all([
+      api.get<Note[]>(`${V1}/notes?sort=modified&limit=2000`),
+      api.get<{ with_me: Note[] }>(`${V1}/shared`).then(d => d.with_me).catch(() => [] as Note[]),
+    ]).then(([mine, shared]) => keepForOffline(mine, shared)).catch(() => {})
+  }, [])
+  // Someone else signing in on this device doesn't get the last person's kept notes.
+  useEffect(() => {
+    if (!user) return
+    const last = localStorage.getItem('pn-offline-user')
+    if (last && last !== String(user.id)) forgetOffline()
+    localStorage.setItem('pn-offline-user', String(user.id))
+  }, [user])
   useEffect(() => {
     if (!user) return
     const check = async () => {
@@ -117,6 +135,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const r = await api.get<{ stamp: string }>(`${V1}/changes`)
         if (stamp.current && r.stamp !== stamp.current) bump()
+        if (r.stamp !== stamp.current) keep()
         stamp.current = r.stamp
       } catch {}
     }
@@ -126,7 +145,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.addEventListener('visibilitychange', onShow)
     window.addEventListener('focus', onShow)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('focus', onShow) }
-  }, [user, bump])
+  }, [user, bump, keep])
 
   return <Ctx.Provider value={{ status, user, settings, users, folders, tags, tools, addresses, sync, version, bump, themeMode, theme, setThemeMode, toggleTheme: () => setThemeMode(theme === 'dark' ? 'light' : 'dark'), refresh, reloadMeta, reloadTree, setUser, setSettings }}>{children}</Ctx.Provider>
 }

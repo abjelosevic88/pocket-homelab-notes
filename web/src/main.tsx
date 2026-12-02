@@ -20,6 +20,9 @@ import NewFrom from './pages/NewFrom'
 import Share from './pages/Share'
 import EmbedNote, { EmbedClosed, EmbedGuard } from './pages/EmbedNote'
 import { ErrorBoundary } from './pocket-ui/ErrorBoundary'
+import { registerOffline } from './lib/offline'
+
+registerOffline()
 
 function Gate({ children }: { children: React.ReactNode }) {
   const { status, user } = useApp()

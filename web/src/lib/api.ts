@@ -1,4 +1,7 @@
 // Minimal fetch wrapper for the JSON API.
+import { setOffline } from './offline'
+
+const OFFLINE_SAVE = "You're offline. This can't be saved until you're back online."
 export class ApiError extends Error {
   status: number
   data: Record<string, unknown>
@@ -16,7 +19,18 @@ async function request<T>(method: string, url: string, body?: unknown, raw = fal
     headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(body)
   }
-  const res = await fetch(url, init)
+  let res: Response
+  try {
+    res = await fetch(url, init)
+  } catch {
+    // No answer at all: the network is gone (the offline helper answers reads itself).
+    setOffline(true)
+    throw new ApiError(0, method === 'GET' ? "You're offline." : OFFLINE_SAVE)
+  }
+  // Answers kept on this device carry this header; a live one means the server is back.
+  const kept = res.headers.get('X-Pocket-Offline') === '1'
+  setOffline(kept)
+  if (kept && method !== 'GET') throw new ApiError(0, OFFLINE_SAVE)
   if (res.status === 401 && !url.includes('/auth/')) {
     window.dispatchEvent(new CustomEvent('pn:unauthorized'))
   }
@@ -49,7 +63,13 @@ export async function upload<T>(url: string, field: string, files: File | File[]
   const fd = new FormData()
   for (const f of Array.isArray(files) ? files : [files]) fd.append(field, f, f.name)
   for (const [k, v] of Object.entries(extra)) fd.append(k, v)
-  const res = await fetch(url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Pocket-Source': 'web' } })
+  let res: Response
+  try {
+    res = await fetch(url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Pocket-Source': 'web' } })
+  } catch {
+    setOffline(true)
+    throw new ApiError(0, OFFLINE_SAVE)
+  }
   const j = await res.json().catch(() => ({}))
   if (!res.ok) throw new ApiError(res.status, j.error || res.statusText, j)
   return j as T

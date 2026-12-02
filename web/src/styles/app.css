@@ -189,3 +189,7 @@
 .sb-foot-link.active { background: var(--active); color: var(--text); }
 .crumb-part { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .sb-foot-icon { margin-left: auto; }
+
+/* Offline: what is on screen was kept on this device. */
+.offline-bar { display: flex; align-items: center; gap: 8px; padding: 7px 16px; font-size: 13px; font-weight: 500; color: var(--text); background: color-mix(in srgb, #f59e0b 16%, var(--bg, transparent)); border-bottom: 1px solid color-mix(in srgb, #f59e0b 35%, transparent); }
+.offline-bar .icon { flex: none; color: #b45309; }

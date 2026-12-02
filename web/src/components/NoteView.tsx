@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { EMBEDDED } from '../lib/embed'
 import { api, ApiError, upload, V1, qs } from '../lib/api'
 import { useApp } from '../lib/app-context'
+import { useOffline } from '../lib/offline'
 import type { Note, Person } from '../lib/types'
 import { ago, headings, stamp, wordCount, leaf } from '../lib/format'
 import { Confirm, Loading, type MenuItem, MenuButton, Segmented, useToast } from './ui'
@@ -42,6 +43,8 @@ const NoteView = forwardRef<NoteViewHandle, { id: number; onBack?: () => void; e
   const { settings, tools, addresses, theme, bump, user } = useApp()
   const { toast } = useToast()
   const navigate = useNavigate()
+  // Offline the note is read only: what was kept on this device is shown, nothing can be saved.
+  const offline = useOffline()
   const [note, setNote] = useState<Note | null>(null)
   const [err, setErr] = useState('')
   const [draft, setDraft] = useState('')
@@ -134,6 +137,12 @@ const NoteView = forwardRef<NoteViewHandle, { id: number; onBack?: () => void; e
     }).catch(e => live && setErr((e as Error).message))
     return () => { live = false }
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Back online: anything typed just before the network went is saved now.
+  useEffect(() => {
+    const c = cur.current
+    if (!offline && c.id && c.draft !== c.saved && !conflictRef.current) save()
+  }, [offline]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Saved before the page goes; a warning while something is not.
   useEffect(() => {
@@ -468,7 +477,7 @@ const NoteView = forwardRef<NoteViewHandle, { id: number; onBack?: () => void; e
     const p = rich.current?.flush(); if (p != null) changed(p)
     if (reading) setReadPref(false); else { setReadPref(true); setBlank(false) }
   }
-  const locked = note.readonly || reading
+  const locked = note.readonly || reading || offline
 
   const outline = headings(draft)
   const words = wordCount(draft)
@@ -523,7 +532,7 @@ const NoteView = forwardRef<NoteViewHandle, { id: number; onBack?: () => void; e
       <div className="note-body">
         <div className="editor-pane">
           {mode === 'rich'
-            ? <RichEditor ref={rich} docKey={String(note.id)} revision={revision} content={draft} noteID={note.id} readonly={locked} reader={reading} checkable tools={offered} draw={addresses.draw} theme={theme}
+            ? <RichEditor ref={rich} docKey={String(note.id)} revision={revision} content={draft} noteID={note.id} readonly={locked} reader={reading} checkable={!offline} tools={offered} draw={addresses.draw} theme={theme}
                 spellcheck={settings?.spellcheck} placeholder="Write, or type / for blocks and homelab tools" template={isTemplateNote(note, settings?.templates_folder)} onChange={changed} onMessage={onMessage} onRequest={onRequest}
                 onFailed={msg => { toast(`The rich editor could not open this note (${msg}); showing Markdown.`, 'err'); setMode('markdown') }} />
             : <MarkdownEditor ref={md} docKey={String(note.id)} revision={revision} content={draft} readonly={locked} spellcheck={settings?.spellcheck} onChange={changed} onPasteFiles={uploadFiles} onOpenLink={u => openLink(u)} onPeople={findPeople} template={isTemplateNote(note, settings?.templates_folder)} />}

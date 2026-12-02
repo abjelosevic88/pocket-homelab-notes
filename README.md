@@ -103,6 +103,11 @@ Notes apps and the Pocket Homelab app work against it too.
   on the server. Placeholders: `{{date}}` (or any format, `{{date:DD.MM.YYYY}}`), `{{time}}`,
   `{{weekday}}`, `{{week}}`, `{{title}}`, `{{name}}` and more.
 - **History**: every saved state, from any device, with a diff and restore. **Trash** for 30 days.
+- **Offline reading**: the app (also added to a phone's home screen) keeps your pinned, favourite and
+  shared notes and the ones changed or opened lately on the device. With no network, or one so slow it
+  would hang, it opens and shows them **read only** and saves nothing until the server answers again.
+  *Settings → Data → Offline reading* shows how many are kept and forgets them; signing out forgets them
+  too. On iPhone, Safari may clear the kept copy when the app isn't opened for a few weeks.
 - Favourites (Nextcloud's star, both ways), pins, recent, sort by edited / created / title.
 - **Share with people** on the same server, to read or to edit: they find it under **Shared** in the sidebar,
   it stays your file in your storage, and their saves land in its history with their name.
