@@ -123,3 +123,77 @@ func TestShareWithPerson(t *testing.T) {
 		t.Errorf("alice lost it: %d", code)
 	}
 }
+
+// Nextcloud Notes clients (the Pocket Homelab app among them) see notes shared
+// with them in a "Shared with me/<owner>" folder, read only unless allowed,
+// and cannot move, star or delete them.
+func TestShareInNextcloudAPI(t *testing.T) {
+	h := newHarness(t)
+	_, aTok := h.user("alice@example.com")
+	bob, bTok := h.user("bob@example.com")
+	var n store.Note
+	h.do(aTok, "POST", "/api/v1/notes", map[string]any{"title": "Trip", "category": "Plans", "content": "# Trip\n- [ ] book"}, &n)
+	id := itoa(n.ID)
+	h.do(aTok, "POST", "/api/v1/notes/"+id+"/members", map[string]any{"email": "bob@example.com"}, nil)
+	const nc = "/index.php/apps/notes/api/v1/notes"
+
+	find := func(list []ncNote) *ncNote {
+		for i := range list {
+			if list[i].ID == n.ID {
+				return &list[i]
+			}
+		}
+		return nil
+	}
+	var list []ncNote
+	if code := h.do(bTok, "GET", nc, nil, &list); code != 200 {
+		t.Fatalf("bob list → %d", code)
+	}
+	got := find(list)
+	if got == nil || !strings.HasPrefix(got.Category, "Shared with me") || !got.Readonly || got.Favorite || !strings.Contains(got.Content, "book") || got.InternalPath != "" {
+		t.Fatalf("bob's list has %+v", got)
+	}
+	list = nil
+	h.do(bTok, "GET", nc+"?exclude=content", nil, &list)
+	if got = find(list); got == nil || got.Content != "" {
+		t.Fatalf("exclude=content: %+v", got)
+	}
+	list = nil
+	h.do(bTok, "GET", nc+"?category="+strings.ReplaceAll(got.Category, " ", "%20"), nil, &list)
+	if len(list) != 1 || list[0].ID != n.ID {
+		t.Fatalf("category filter: %+v", list)
+	}
+	var one ncNote
+	if code := h.do(bTok, "GET", nc+"/"+id, nil, &one); code != 200 || !one.Readonly || one.Category != got.Category {
+		t.Fatalf("bob get → %d %+v", code, one)
+	}
+	if code := h.do(bTok, "PUT", nc+"/"+id, map[string]any{"content": "x"}, nil); code != 403 {
+		t.Errorf("read-only put → %d", code)
+	}
+	if code := h.do(bTok, "DELETE", nc+"/"+id, nil, nil); code != 403 {
+		t.Errorf("delete → %d", code)
+	}
+
+	// Allowed to edit: the text lands in Alice's note, her folder and star stay hers.
+	h.do(aTok, "POST", "/api/v1/notes/"+id+"/members", map[string]any{"user_id": bob.ID, "can_edit": true}, nil)
+	if code := h.do(bTok, "PUT", nc+"/"+id, map[string]any{"content": "# Trip\n- [ ] book\n- [ ] pack", "category": "Mine", "favorite": true}, &one); code != 200 {
+		t.Fatalf("editable put → %d", code)
+	}
+	if one.Readonly || !strings.HasPrefix(one.Category, "Shared with me") {
+		t.Errorf("after save bob sees %+v", one)
+	}
+	var mine store.Note
+	h.do(aTok, "GET", "/api/v1/notes/"+id, nil, &mine)
+	if !strings.Contains(mine.Content, "pack") || mine.Category != "Plans" || mine.Favorite {
+		t.Errorf("alice's note after bob's save: category %q favorite %v content %q", mine.Category, mine.Favorite, mine.Content)
+	}
+	if code := h.do(bTok, "DELETE", nc+"/"+id, nil, nil); code != 403 {
+		t.Errorf("editor delete → %d", code)
+	}
+	// Alice's own list is unchanged: her note once, in her folder.
+	list = nil
+	h.do(aTok, "GET", nc, nil, &list)
+	if got = find(list); got == nil || got.Category != "Plans" || len(list) != 1 {
+		t.Errorf("alice's list: %+v", list)
+	}
+}

@@ -43,7 +43,9 @@ type ncNote struct {
 
 func (s *Server) toNC(ctx context.Context, uid int64, n *store.Note, exclude map[string]bool) ncNote {
 	out := ncNote{ID: n.ID, ETag: n.Hash, Readonly: n.Readonly, Content: n.Content, Title: n.Title, Category: n.Category, Favorite: n.Favorite, Modified: n.Modified}
-	if root := s.ncNotesPath(ctx, uid); root != "" {
+	if n.SharedFrom != nil {
+		// Someone else's note: its file is in their folder, not this person's.
+	} else if root := s.ncNotesPath(ctx, uid); root != "" {
 		out.InternalPath = root + "/" + n.Path
 	} else {
 		out.InternalPath = n.Path
@@ -69,6 +71,49 @@ func (s *Server) ncNotesPath(ctx context.Context, uid int64) string {
 		return st.StorageFolder
 	}
 	return "Notes"
+}
+
+// Nextcloud Notes clients know only folders, so notes others shared with the
+// person sit in a folder of their own: "Shared with me/Ana". Read only unless
+// the owner lets them edit; the owner's folder, star and pin stay the owner's.
+const ncSharedFolder = "Shared with me"
+
+func ncSharedCategory(sf *store.SharedFrom) string {
+	name := strings.NewReplacer("/", "-", "\\", "-").Replace(strings.TrimSpace(firstNonEmpty(sf.Name, sf.Email)))
+	if name == "" {
+		return ncSharedFolder
+	}
+	return ncSharedFolder + "/" + name
+}
+
+func ncDressShared(n *store.Note, sf *store.SharedFrom) {
+	n.SharedFrom = sf
+	n.Readonly = n.Readonly || !sf.CanEdit
+	n.Favorite, n.Pinned = false, false
+	n.Category = ncSharedCategory(sf)
+}
+
+// ncSharedWithMe is the notes others shared with uid, dressed for a Nextcloud
+// client, with their text when withContent (the shared list has none).
+func (s *Server) ncSharedWithMe(ctx context.Context, uid int64, withContent bool) ([]store.Note, error) {
+	with, err := s.store.SharedWithMe(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]store.Note, 0, len(with))
+	for _, n := range with {
+		sf := n.SharedFrom
+		if withContent {
+			full, err := s.store.GetNote(ctx, sf.OwnerID, n.ID)
+			if err != nil {
+				continue
+			}
+			n = full
+		}
+		ncDressShared(n, sf)
+		out = append(out, *n)
+	}
+	return out, nil
 }
 
 func (s *Server) nextcloudRoutes(r chi.Router) {
@@ -163,6 +208,16 @@ func (s *Server) ncList(w http.ResponseWriter, r *http.Request) {
 			exclude[e] = true
 		}
 	}
+	shared, err := s.ncSharedWithMe(ctx, uid, !exclude["content"])
+	if err != nil {
+		s.fail(w, err, "list notes")
+		return
+	}
+	for _, n := range shared {
+		if f.Category == nil || *f.Category == n.Category {
+			notes = append(notes, n)
+		}
+	}
 	prune, _ := strconv.ParseInt(q.Get("pruneBefore"), 10, 64)
 	// Chunks: cursor "<modified>-<id>" of the last note sent, oldest first.
 	chunk := queryInt(r, "chunkSize")
@@ -210,15 +265,19 @@ func (s *Server) ncList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) ncGet(w http.ResponseWriter, r *http.Request) {
 	ctx, uid, id := r.Context(), me(r), idParam(r, "id")
 	ncHeaders(w)
-	if _, err := s.store.GetNote(ctx, uid, id); err != nil {
-		s.fail(w, err, "get note")
-		return
-	}
-	s.refreshNote(ctx, uid, id)
-	n, err := s.store.GetNote(ctx, uid, id)
+	owner, sf, err := s.noteAccess(ctx, uid, id, false)
 	if err != nil {
 		s.fail(w, err, "get note")
 		return
+	}
+	s.refreshNote(ctx, owner, id)
+	n, err := s.store.GetNote(ctx, owner, id)
+	if err != nil {
+		s.fail(w, err, "get note")
+		return
+	}
+	if sf != nil {
+		ncDressShared(n, sf)
 	}
 	exclude := map[string]bool{}
 	for _, e := range strings.Split(r.URL.Query().Get("exclude"), ",") {
@@ -269,7 +328,25 @@ func (s *Server) ncUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	n, err := s.updateNote(ctx, uid, id, NoteInput{Title: in.Title, Content: in.Content, Category: in.Category, Favorite: in.Favorite, Modified: in.Modified}, r.Header.Get("If-Match"), "nextcloud-api")
+	owner, sf, err := s.noteAccess(ctx, uid, id, true)
+	if err != nil {
+		s.fail(w, err, "save note")
+		return
+	}
+	src := "nextcloud-api"
+	if sf != nil {
+		// Its folder and star are the owner's: someone it is shared with writes the text and title.
+		in.Category, in.Favorite, src = nil, nil, editSource(r, sf)
+	}
+	n, err := s.updateNote(ctx, owner, id, NoteInput{Title: in.Title, Content: in.Content, Category: in.Category, Favorite: in.Favorite, Modified: in.Modified}, r.Header.Get("If-Match"), src)
+	if sf != nil {
+		var ce *conflictError
+		if errors.As(err, &ce) {
+			ncDressShared(ce.Note, sf)
+		} else if err == nil {
+			ncDressShared(n, sf)
+		}
+	}
 	var ce *conflictError
 	if errors.As(err, &ce) {
 		// Nextcloud answers 412 with the note as it is now.
@@ -291,6 +368,10 @@ func (s *Server) ncUpdate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) ncDelete(w http.ResponseWriter, r *http.Request) {
 	ncHeaders(w)
+	if _, sf, err := s.noteAccess(r.Context(), me(r), idParam(r, "id"), false); err == nil && sf != nil {
+		s.fail(w, errOwnerOnly, "delete note")
+		return
+	}
 	if err := s.deleteNote(r.Context(), me(r), idParam(r, "id"), "nextcloud-api"); err != nil {
 		s.fail(w, err, "delete note")
 		return
